@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Guides — ShipShape{% endblock %}
+{% block content %}
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3 class="mb-0">Guides</h3>
+    </div>
+    <p class="text-muted small">
+        Step-by-step write-ups of common jobs. They live as Markdown files in the repo's
+        <code>guides/</code> folder, so edit them there and deploy. They are public on GitHub.
+    </p>
+
+    {% if all_tags %}
+        <div class="mb-3">
+            <a href="{% url 'inventory:guide_list' %}" class="badge rounded-pill text-decoration-none {% if not tag %}text-bg-primary{% else %}text-bg-light border{% endif %}">All</a>
+            {% for t in all_tags %}
+                <a href="?tag={{ t|urlencode }}" class="badge rounded-pill text-decoration-none {% if tag == t %}text-bg-primary{% else %}text-bg-light border{% endif %}">{{ t }}</a>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% if guides %}
+        <div class="list-group">
+            {% for guide in guides %}
+                <a href="{{ guide.get_absolute_url }}" class="list-group-item list-group-item-action">
+                    <div class="d-flex justify-content-between">
+                        <span class="fw-semibold">{{ guide.title }}</span>
+                        {% if guide.model %}<span class="text-muted small text-nowrap ms-2">{{ guide.model }}</span>{% endif %}
+                    </div>
+                    {% if guide.summary %}<div class="small text-muted">{{ guide.summary }}</div>{% endif %}
+                </a>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="text-muted">No guides yet. Add a Markdown file to the <code>guides/</code> folder.</p>
+    {% endif %}
+
+    {% if disclaimer_html %}
+        <div class="guide-body guide-disclaimer small text-muted mt-4 border-top pt-3">{{ disclaimer_html }}</div>
+    {% endif %}
+{% endblock %}

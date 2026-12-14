@@ -631,3 +631,105 @@ class RfqOutputTests(Fig28ImportMixin, TestCase):
         self.assertNotIn('Superseded', unquote(response.context['mailto_url']))
         csv_response = self.client.get(reverse('inventory:rfq_csv', args=[self.rfq.pk]))
         self.assertNotIn('Superseded', csv_response.content.decode('utf-8-sig'))
+
+
+GUIDE_MD = """---
+title: Thermostat swap
+model: 4JH3E
+summary: Swap the thermostat.
+tags: [cooling, thermostat]
+---
+
+# Thermostat swap
+
+See [the disclaimer](README.md#disclaimer). See Fig. 27 and Fig. 99. Gasket 129795-49551; unknown 111111-22222.
+
+- [ ] Drain the coolant.
+- [x] Remove the cover.
+
+## Parts
+
+| Item | Part no. | Qty | Notes |
+|---|---|---|---|
+| Thermostat cover gasket | 129795-49551 | 1 | Replace |
+| Hose clip 38 | 129670-49500 | 6 | If tired |
+"""
+
+
+class GuideTests(TestCase):
+    """Guides are Markdown files in GUIDES_DIR, shown in the app with links
+    into the parts catalogue, and can start a job with their parts."""
+
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_user('simon', password='pw'))
+        self.guides_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.guides_dir)
+        settings_override = override_settings(GUIDES_DIR=self.guides_dir)
+        settings_override.enable()
+        self.addCleanup(settings_override.disable)
+        with open(os.path.join(self.guides_dir, 'thermostat-swap.md'), 'w') as f:
+            f.write(GUIDE_MD)
+        with open(os.path.join(self.guides_dir, 'README.md'), 'w') as f:
+            f.write('# Not a guide\n\n## Disclaimer\n\nUse at your own risk.\n\n## Other\n\nHidden.\n')
+        self.catalog = CatalogSource.objects.create(name='Yanmar 4JH3E', model_code='4JH3E', file='catalogs/4jh3e.pdf')
+        self.variant = CatalogVariant.objects.create(catalog=self.catalog, code='A', name='4JH3E')
+        self.fig = CatalogSection.add_root(catalog=self.catalog, name='COOLING FRESH WATER PUMP', fig_number='27')
+        self.gasket = CatalogPart.objects.create(section=self.fig, item_no='13', part_number='129795-49551', description='GASKET')
+        self.engine = Equipment.objects.create(name='Main engine', catalog=self.catalog, variant=self.variant)
+
+    def test_list_shows_guides_but_not_the_readme(self):
+        response = self.client.get(reverse('inventory:guide_list'))
+        self.assertContains(response, 'Thermostat swap')
+        self.assertNotContains(response, 'Not a guide')
+        self.assertContains(response, '<h2 id="disclaimer">Disclaimer</h2>', html=True)
+        self.assertContains(response, 'Use at your own risk.')
+        self.assertNotContains(response, 'Hidden.')
+        self.assertContains(self.client.get(reverse('inventory:guide_list') + '?tag=flush'), 'No guides yet')
+
+    def test_detail_links_known_parts_and_figures_only(self):
+        response = self.client.get(reverse('inventory:guide_detail', args=['thermostat-swap']))
+        section_url = reverse('inventory:catalog_section_detail', args=[self.fig.pk])
+        self.assertContains(response, f'<a href="{section_url}#part-{self.gasket.pk}">129795-49551</a>')
+        self.assertContains(response, f'<a href="{section_url}">Fig. 27</a>')
+        self.assertContains(response, 'Fig. 99')
+        self.assertContains(response, f'<a href="{reverse("inventory:guide_list")}#disclaimer">the disclaimer</a>')
+        self.assertNotContains(response, '>Fig. 99</a>')
+        self.assertNotContains(response, '>111111-22222</a>')
+        self.assertContains(response, '<table class="table table-sm table-bordered">')
+        self.assertContains(response, 'type="checkbox" class="form-check-input me-2"> Drain', html=False)
+        self.assertContains(response, 'checked> Remove', html=False)
+
+    def test_unknown_or_unsafe_slug_is_404(self):
+        self.assertEqual(self.client.get('/guides/nope/').status_code, 404)
+        self.assertEqual(self.client.get(reverse('inventory:guide_detail', args=['README'])).status_code, 404)
+
+    def test_start_job_creates_requirements_linked_to_the_catalogue(self):
+        response = self.client.post(
+            reverse('inventory:guide_start_job', args=['thermostat-swap']), {'equipment': self.engine.pk},
+        )
+        job = Job.objects.get()
+        self.assertRedirects(response, reverse('inventory:job_detail', args=[job.pk]))
+        self.assertEqual((job.title, job.equipment), ('Thermostat swap', self.engine))
+        rows = [(r.name, r.part_number, r.quantity_needed, r.catalog_part) for r in job.requirements.all()]
+        self.assertEqual(rows, [
+            ('Thermostat cover gasket', '129795-49551', 1, self.gasket),
+            ('Hose clip 38', '129670-49500', 6, None),
+        ])
+
+    def test_start_job_needs_post(self):
+        self.client.get(reverse('inventory:guide_start_job', args=['thermostat-swap']))
+        self.assertFalse(Job.objects.exists())
+
+    def test_equipment_page_lists_its_guides(self):
+        response = self.client.get(reverse('inventory:equipment_detail', args=[self.engine.pk]))
+        self.assertContains(response, 'Thermostat swap')
+
+    def test_repo_guides_parse(self):
+        """Every guide shipped in the repo has a title, a model and a usable parts table."""
+        from .guides import all_guides
+        with override_settings(GUIDES_DIR=settings.BASE_DIR / 'guides'):
+            guides = all_guides()
+        self.assertTrue(guides)
+        for guide in guides:
+            self.assertTrue(guide.title and guide.model, guide.slug)
+            self.assertTrue(all(p.part_number for p in guide.parts), guide.slug)

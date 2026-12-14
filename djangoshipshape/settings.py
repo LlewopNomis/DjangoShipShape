@@ -152,6 +152,10 @@ MEDIA_ROOT = BASE_DIR / 'media'
 # number off, at a fraction of a phone camera's 3-5 MB.
 PHOTO_MAX_DIMENSION = 1600
 
+# Job guides: Markdown files kept in the repo (and so public on GitHub),
+# shown in the app under /guides/. See inventory/guides.py.
+GUIDES_DIR = BASE_DIR / 'guides'
+
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = 'login'

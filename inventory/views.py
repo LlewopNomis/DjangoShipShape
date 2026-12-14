@@ -5,12 +5,14 @@ from urllib.parse import quote, urlencode
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, ProtectedError, Q, Sum
-from django.http import HttpResponse, HttpResponseRedirect
+from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.utils.safestring import mark_safe
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, TemplateView, UpdateView
 
+from .guides import all_guides, catalog_part_for, disclaimer_html, get_guide, render_guide
 from .forms import (
     CatalogSourceForm,
     EquipmentForm,
@@ -836,6 +838,8 @@ class EquipmentDetailView(DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['jobs'] = self.object.jobs.all()
+        model = self.object.catalog.model_code if self.object.catalog else ''
+        context['guides'] = [g for g in all_guides() if model and g.model.lower() == model.lower()]
         return context
 
 
@@ -1400,3 +1404,67 @@ def rfq_delete(request, pk):
         rfq.delete()
         messages.success(request, 'RFQ deleted.')
     return redirect('inventory:rfq_list')
+
+
+def guide_list(request):
+    guides = all_guides()
+    tag = request.GET.get('tag', '')
+    if tag:
+        guides = [g for g in guides if tag in g.tags]
+    all_tags = sorted({t for g in all_guides() for t in g.tags})
+    return render(request, 'inventory/guide_list.html', {
+        'guides': guides, 'tag': tag, 'all_tags': all_tags,
+        'disclaimer_html': mark_safe(disclaimer_html()),  # our own repo's Markdown
+    })
+
+
+def _guide_or_404(slug):
+    guide = get_guide(slug)
+    if guide is None:
+        raise Http404('No such guide.')
+    return guide
+
+
+def _equipment_for_guide(guide):
+    if not guide.model:
+        return Equipment.objects.none()
+    return Equipment.objects.filter(catalog__model_code__iexact=guide.model)
+
+
+def guide_detail(request, slug):
+    guide = _guide_or_404(slug)
+    return render(request, 'inventory/guide_detail.html', {
+        'guide': guide,
+        'guide_html': mark_safe(render_guide(guide)),  # our own repo's Markdown
+        'parts': guide.parts,
+        'equipment_choices': _equipment_for_guide(guide),
+    })
+
+
+def guide_start_job(request, slug):
+    """Creates a Job from a guide, with the guide's parts table as its part
+    requirements (linked to the catalogue where the part number matches)."""
+    guide = _guide_or_404(slug)
+    if request.method != 'POST':
+        return redirect('inventory:guide_detail', slug=slug)
+    equipment_choices = _equipment_for_guide(guide)
+    equipment = equipment_choices.filter(pk=request.POST.get('equipment') or None).first()
+    catalog = guide.catalog
+    guide_url = request.build_absolute_uri(guide.get_absolute_url())
+    with transaction.atomic():
+        job = Job.objects.create(
+            title=guide.title,
+            description=f'Started from the guide: {guide_url}',
+            equipment=equipment,
+            location=equipment.location if equipment else None,
+        )
+        for part in guide.parts:
+            PartRequirement.objects.create(
+                job=job,
+                name=part.name,
+                part_number=part.part_number,
+                quantity_needed=part.quantity,
+                catalog_part=catalog_part_for(catalog, part.part_number),
+            )
+    messages.success(request, f'Started a job from "{guide.title}" with {len(guide.parts)} part(s).')
+    return redirect('inventory:job_detail', pk=job.pk)

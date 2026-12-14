@@ -31,6 +31,15 @@
         <p>{{ equipment.notes|linebreaks }}</p>
     {% endif %}
 
+    {% if guides %}
+        <h6>Guides</h6>
+        <div class="list-group mb-3">
+            {% for guide in guides %}
+                <a href="{{ guide.get_absolute_url }}" class="list-group-item list-group-item-action">{{ guide.title }}</a>
+            {% endfor %}
+        </div>
+    {% endif %}
+
     <h6>Jobs</h6>
     {% if jobs %}
         <div class="list-group">

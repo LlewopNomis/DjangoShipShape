@@ -6,6 +6,7 @@ dependencies = [
     "django>=6.1",
     "django-treebeard>=7.0.1",
     "gunicorn>=26.2.0",
+    "markdown>=3.11.4",
     "pillow>=12.3.0",
     "whitenoise>=6.12.0",
 ]

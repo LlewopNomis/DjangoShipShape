@@ -36,6 +36,12 @@ nobody can ever say what's actually aboard, or what it would cost to replace.
   the entry (or delete the whole repair).
 - **Thumbnail previews** — each location's item listing shows the item's
   primary photo (or first uploaded) as a thumbnail, no extra setup needed.
+- **Job guides** — step-by-step write-ups of common jobs, kept as Markdown in
+  [`guides/`](guides/) so they read well in an IDE and on GitHub too. In the
+  app (**Guides**), part numbers and "Fig. N" references link into the parts
+  catalogue, equipment pages list their guides, and **Start job** turns a
+  guide's parts table into a job. See [guides/README.md](guides/README.md)
+  for the format and the disclaimer.
 - **Django admin** with drag-and-drop tree reordering for locations and
   categories, for quick bulk edits.
 - **SQLite, no external services** — runs on your own machine, or on a
@@ -190,6 +196,13 @@ there are migrations), then run the same command:
 ```bash
 ssh ionos 'cd ~/shipshape && ~/backups/snapshot_shipshape.sh && set -a && . ./.env && set +a && ~/.local/bin/uv run python manage.py import_catalog "media/catalogs/4JH3E Parts Manual.pdf" --name "Yanmar 4JH3E"'
 ```
+
+### Adding or editing a guide
+
+Add or edit a Markdown file in `guides/` (format in
+[guides/README.md](guides/README.md)), commit and deploy as usual; the app
+reads the files directly, so there's nothing to import. The repo is public,
+so guides are too: start each one with the short disclaimer.
 
 ## Data & backups
 

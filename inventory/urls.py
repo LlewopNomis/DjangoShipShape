@@ -86,6 +86,10 @@ urlpatterns = [
     path('catalog/<int:pk>/delete/', views.CatalogSourceDeleteView.as_view(), name='catalog_source_delete'),
     path('catalog/sections/<int:pk>/', views.CatalogSectionDetailView.as_view(), name='catalog_section_detail'),
 
+    path('guides/', views.guide_list, name='guide_list'),
+    path('guides/<slug:slug>/', views.guide_detail, name='guide_detail'),
+    path('guides/<slug:slug>/start-job/', views.guide_start_job, name='guide_start_job'),
+
     path('rfqs/', views.RfqListView.as_view(), name='rfq_list'),
     path('rfqs/<int:pk>/', views.RfqDetailView.as_view(), name='rfq_detail'),
     path('rfqs/<int:pk>/csv/', views.rfq_csv, name='rfq_csv'),

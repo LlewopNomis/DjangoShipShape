@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ guide.title }} — ShipShape{% endblock %}
+{% block content %}
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{% url 'inventory:guide_list' %}">Guides</a></li>
+            <li class="breadcrumb-item active">{{ guide.title }}</li>
+        </ol>
+    </nav>
+
+    {% if parts %}
+        <form method="post" action="{% url 'inventory:guide_start_job' guide.slug %}" class="card card-body bg-light mb-3 py-2">
+            {% csrf_token %}
+            <div class="row g-2 align-items-center">
+                <div class="col-auto small">Start a job with this guide's {{ parts|length }} part{{ parts|length|pluralize }}</div>
+                {% if equipment_choices %}
+                    <div class="col-auto">
+                        <select name="equipment" class="form-select form-select-sm" aria-label="Equipment">
+                            {% for e in equipment_choices %}<option value="{{ e.pk }}">{{ e.name }}</option>{% endfor %}
+                            <option value="">No equipment</option>
+                        </select>
+                    </div>
+                {% endif %}
+                <div class="col-auto"><button type="submit" class="btn btn-sm btn-primary">Start job</button></div>
+            </div>
+        </form>
+    {% endif %}
+
+    <article class="guide-body">{{ guide_html }}</article>
+{% endblock %}
